@@ -497,7 +497,7 @@ return profile.signals.length>=5}
 function validNote(note){return note&&['predict','observe'].every(k=>typeof note[k]==='string'&&note[k].trim().length>=12&&note[k].length<=500)&&note.predict.trim()!==note.observe.trim()}
 let scriptEdit=false,lastEditorText=''
 let guardLog={},openedAt=0,typed=false,ran=false,autoSeen=false,flagPromise=Promise.resolve(),notes={}
-function proof(){return {auto:autoSeen,typed,ran}}
+function proof(){return {auto:autoSeen,typed,ran,keyboard:keyboardFlag}}
 function noteNow(){return {predict:$('predict').value,observe:$('observe').value}}
 function localCount(reason){
 if(!activeStudent||reviewing||locked||!reason)return false
@@ -511,12 +511,58 @@ if(reviewing)return true
 if(!activeStudent)return false
 if(!online&&localStorage.getItem(lockKey())){alertLock();return false}
 if(navigator.webdriver===true){alertLock('Automated browser control');return false}
-if(!event?.isTrusted||scriptEdit||$('src').value!==lastEditorText){
+if(!event?.isTrusted||keyboardFlag||scriptEdit||$('src').value!==lastEditorText){
 autoSeen=true
-if(!online)return !localCount('Automated control')
+if(!online)return !localCount(keyboardFlag?'Repeated mechanical key timing':'Possible automated input')
 }
 return true}
-$('src').addEventListener('input',e=>{if(activeStudent&&!reviewing&&!e.isTrusted)scriptEdit=true;if(e.isTrusted&&e.inputType==='insertText')typed=true})
+function mechanicalTiming(samples){
+  if(samples.length<18)return false
+  const gaps=samples.slice(1).map(([t],i)=>t-samples[i][0])
+  const holds=samples.map(x=>x[1])
+  const median=a=>[...a].sort((a,b)=>a-b)[Math.floor(a.length/2)]
+  const g=median(gaps),d=median(holds)
+  if(gaps.some(x=>x<0||x>600)||holds.some(x=>x<0))return false
+  const short=holds.filter(x=>x<10).length>=16
+  const regular=gaps.filter(x=>Math.abs(x-g)<=4).length>=15
+  const fixed=holds.filter(x=>Math.abs(x-d)<=3).length>=16
+  return (short&&gaps.filter(x=>x<30).length>=15)||(regular&&(short||fixed)&&d<g)
+}
+let strokes=[],downAt=null,keyboardFlag=false
+function resetStrokes(){strokes=[];downAt=null}
+$('src').addEventListener('blur',resetStrokes)
+$('src').addEventListener('compositionstart',resetStrokes)
+$('src').addEventListener('paste',resetStrokes)
+$('src').addEventListener('keydown',e=>{
+ if(!activeStudent||reviewing||locked||!e.isTrusted||e.repeat||e.isComposing||composingCode||e.ctrlKey||e.altKey||e.metaKey||e.key.length!==1||matchMedia('(pointer: coarse)').matches){resetStrokes();return}
+ if(downAt!==null)resetStrokes()
+ downAt=e.timeStamp
+})
+$('src').addEventListener('keyup',e=>{
+ if(downAt===null)return
+ if(!e.isTrusted||e.isComposing||e.key.length!==1){resetStrokes();return}
+ strokes.push([downAt,e.timeStamp-downAt]);downAt=null
+ if(strokes.length>18)strokes.shift()
+ if(mechanicalTiming(strokes))keyboardFlag=true
+})
+let orphanInputs=0,burstAt=0,composingCode=false,compositionEnded=-Infinity,editorKey=-Infinity
+$('src').addEventListener('compositionstart',()=>composingCode=true)
+$('src').addEventListener('compositionend',()=>{composingCode=false;compositionEnded=performance.now()})
+$('src').addEventListener('keydown',e=>{
+  if(e.isTrusted&&!e.ctrlKey&&!e.metaKey&&e.key.length===1)editorKey=performance.now()
+})
+$('src').addEventListener('input',e=>{
+  if(activeStudent&&!reviewing&&e.inputType==='insertText'&&!e.isComposing&&!composingCode&&
+    performance.now()-compositionEnded>500&&performance.now()-editorKey>350&&
+    e.data){
+    if(e.data.trim().length>=16&&/[();=]/.test(e.data))scriptEdit=true
+    if(e.data.length===1&&!matchMedia('(pointer: coarse)').matches){
+      const now=performance.now()
+      if(!orphanInputs||now-burstAt>900){orphanInputs=0;burstAt=now}
+      if(++orphanInputs>=16)scriptEdit=true
+    }
+  }else orphanInputs=0
+if(activeStudent&&!reviewing&&!e.isTrusted)scriptEdit=true;if(e.isTrusted&&e.inputType==='insertText')typed=true})
 for(let el of [$('predict'),$('observe')])el.oninput=()=>{if(!reviewing){notes[index]=noteNow();save()}}
 function showChallenge(num){
 let c=catalog[num];$('reasoning').hidden=!c.q
@@ -789,7 +835,7 @@ $('rig').innerHTML=circuit(id)
 $('num').textContent='Exercise '+(index+1)+' / '+(reviewing?300:done<50?50:300)+(index>=50?' · Advanced':'')
 $('name').textContent=name;$('goal').textContent=goal;$('hint').textContent=infoPin(modelKind,hint)
 $('src').value=(data[index]?.lang===language(index)||(!data[index]?.lang&&!isPy(index))||reviewing?data[index]?.code:null)??infoPin(modelKind,start);$('saved').textContent=index<done?'Passed':isPy(index)?'Edit the MicroPython body':'Edit loop() only'
-scriptEdit=false;lastEditorText=$('src').value
+resetStrokes();keyboardFlag=false;scriptEdit=false;orphanInputs=0;composingCode=false;editorKey=compositionEnded=-Infinity;lastEditorText=$('src').value
 $('parts').innerHTML=[...parts].map(k=>'<div class="module" style="--c:'+outputs[k][2]+'"><div class="bulb" id="b'+k+'">'+(k==='S'?'<div class="servo"></div>':'')+'</div>'+outputs[k][1]+(k==='L'?'':' '+pinName(modelKind,outputs[k][0]))+'<strong id="v'+k+'"></strong></div>').join('')
 $('pins').textContent=(fields?'Inputs: '+fields.split(' ').join(', ')+'. ':'')+'Outputs: '+[...parts].map(k=>outputs[k][1]+(k==='L'?'': ' '+pinName(modelKind,outputs[k][0]))).join(', ')+'. '+Object.entries(memory[i]).map(([k,v])=>k+' = '+v).join(', ')
 $('controls').replaceChildren()
