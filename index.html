@@ -100,7 +100,7 @@ body:has(#login:not([hidden])) .entryField{display:block}
 <main id="login"><form id="form"><div class="label">DUBAI 2050 &nbsp; / &nbsp; ENGINEERING LAB</div><h1>Write code.<br><em>Light it up.</em></h1><p>Program 50 ready-wired circuits, one step at a time. Start with a single LED.</p><p style="font-size:14px">Use ChatGPT for advice only. Never delegate control of the site.  Only sessions flagged for possible automation need teacher approval. Run your code and test it yourself before submitting.</p><label for="user">First and last name</label><input id="user" autocomplete="off" maxlength="64" required placeholder="Your full name"><button class="primary">Start learning &nbsp; →</button><p id="err" class="bad" role="alert"></p><small id="mode"></small></form><div id="cover"><div class="strap">01 &nbsp; / &nbsp; TRAFFIC SIGNAL &nbsp; • &nbsp; UNO R3</div></div></main>
 <div hidden id="welcome"><span id="hello"></span></div>
 <main id="map" hidden><span class="label">Learning path</span><h1 id="greeting"></h1><div class="line split"><p id="summary"></p><button class="primary" id="resume">Continue →</button></div><progress max="100" id="progress"></progress><div id="tiles"></div></main>
-<main id="dash" hidden><span class="label">Instructor view</span><h1>Class dashboard</h1><article><strong>Automation alerts only</strong> <label><input type="checkbox" id="rosterLock">Close registration to new profiles</label><small>Close registration after everyone has joined. Progress continues automatically. Review flagged sessions before allowing sign-in. A signal does not prove AI use.</small></article><div id="alerts" hidden></div><p id="total"></p><div class="line" style="margin:14px 0"><button id="byStudent" class="primary">Students</button><button id="byLab">Exercise analysis</button><button id="refresh">Refresh</button></div>
+<main id="dash" hidden><span class="label">Instructor view</span><h1>Class dashboard</h1><article><strong>Automation alerts only</strong> <label><input type="checkbox" id="rosterLock">Close registration to new profiles</label><small>Close registration after everyone has joined. Progress continues automatically. Review flagged sessions before allowing sign-in. A signal does not prove AI use.</small></article><div id="alerts" hidden></div><p id="total"></p><div class="line" style="margin:14px 0"><button id="byStudent" class="primary">Students</button><button id="byLab">Exercise analysis</button><button id="refresh">Refresh</button><button id="loadAnswers" hidden>Load answer key</button><input type="file" id="answerFile" accept=".txt" hidden><small role="status" id="answerHint"></small></div>
 <section id="analysis" hidden>
 <article><div class="line"><button id="prevLab" aria-label="Previous exercise">←</button><select aria-label="Select exercise" id="reviewLab"></select><button id="nextLab" aria-label="Next exercise">→</button><button class="primary" id="preview">Open simulator</button></div>
 <p class="lang" id="reviewLanguage">Arduino C++ · loop()</p><h2 id="reviewName"></h2><p id="reviewGoal"></p><section id="answerBox"><div class="line split"><b id="answerLang">Answer key · Arduino C++</b><button class="primary" id="keyRun">▶ Run correct solution</button></div><p id="keyInfo">The simulator adds setup() and loop(). This preview does not affect student results.</p><pre id="keyCode"></pre></section><div id="policyTeacher" class="policy" hidden></div><div id="stats" class="line"></div>
@@ -600,7 +600,7 @@ if(!a)continue
 let row=document.createElement('article'),title=document.createElement('b'),detail=document.createElement('p'),release=document.createElement('button')
 title.textContent=u.name+' · Exercise '+a.exercise+' · Session paused'
 detail.textContent=a.reason+' · '+new Date(a.at).toLocaleString()+'. Review with the student. This is not proof of AI use.'
-release.textContent=a.pending?'Approve & unlock':'Allow sign-in'
+release.textContent=a.pending?'Aprovar e liberar':'Liberar aluno'
 release.onclick=async()=>{try{
 if(online)await api('release',a.id)
 else {if(a.pending===u.done+1){u.done++;localStorage.setItem(local+u.name.toLowerCase(),JSON.stringify(u))}localStorage.removeItem('lab-guard:'+u.token);localStorage.removeItem('signals:'+u.token);localStorage.removeItem('lab-speed:'+u.token)}
@@ -628,8 +628,8 @@ e.preventDefault();$('err').textContent=''
 person=$('user').value.trim().replace(/\s+/g,' ')
 if(!person.includes(' '))return $('err').textContent='Enter both first and last name.'
 try{
-if(person.toLowerCase()==='ez3qiel m'){admin=(prompt(online?'Enter the teacher PIN from Iniciar.cmd':'Enter your private code from CHAVE-PROFESSOR.txt')||'').trim()
-if(!admin)return
+if(person.toLowerCase()==='ez3qiel m'){admin=online?(prompt('Enter the teacher PIN from Iniciar.cmd')||'').trim():''
+if(online&&!admin)return
 await dashboard();view('dash');return}
 key=local+person.toLowerCase()
 let u=JSON.parse(localStorage.getItem(key)||'null')
@@ -706,7 +706,7 @@ function keyDisplay(i){ruleTable('policyTeacher',i);
 $('reviewLanguage').textContent=language(i)+(isPy(i)?' · while True':' · loop()')
 $('answerLang').textContent='Answer key · '+language(i)
 $('keyInfo').textContent=isPy(i)?'MicroPython · The loop is provided. The .py file uses simulated inputs.':'Arduino C++ · setup() and loop() are provided.'
-$('keyCode').textContent=answerBank?.[i]??'Open the teacher edition or sign in on the classroom server.'
+$('keyCode').textContent=answerBank?.[i]??'Use Load answer key and select CHAVE-PROFESSOR.txt to view solutions.'
 $('keyRun').disabled=!answerBank?.[i]
 }
 $('keyRun').onclick=()=>{
@@ -770,8 +770,16 @@ const k=await crypto.subtle.importKey('raw',Uint8Array.from(atob(pass),c=>c.char
 return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:pack.slice(0,12)},k,pack.slice(12))))
 }catch{throw Error('Teacher access denied. Check your private code.')}
 }
+$('loadAnswers').onclick=()=>$('answerFile').click()
+$('answerFile').onchange=async e=>{
+ const f=e.target.files[0];if(!f)return
+ try{answerBank=await localAnswers((await f.text()).trim());$('answerHint').textContent='Answer key loaded';await dashboard()}
+ catch{$('answerHint').textContent='Select CHAVE-PROFESSOR.txt from your private folder.'}
+ finally{e.target.value=''}
+}
 async function dashboard(){
-if(!answerBank)answerBank=online?await api('answers'):await localAnswers(admin)
+if(!answerBank&&online)answerBank=await api('answers')
+$('loadAnswers').hidden=online||!!answerBank
 let users=online?await api('dashboard'):Object.keys(localStorage).filter(k=>k.startsWith(local)).map(k=>upgraded(JSON.parse(localStorage.getItem(k))))
 $('total').textContent=users.length+' students · '+users.filter(u=>u.done>=50).length+' completed the core track · '+(online?'Classroom · refreshes every 10 s':'This browser only · Start Iniciar.cmd and use localhost:8721 to see the whole class.')
 $('roster').replaceChildren()
