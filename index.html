@@ -132,7 +132,25 @@ arm.write(90); // degrees
 showSpaces(5); // LCD
 </pre><span id="cppTips">Use only connected components. LED readings show 0–255. The piezo displays Hz visually. Use integer arithmetic, comparisons, &amp;&amp;, ||, !, %, ++, --, map, constrain and millis. Write one variable per declaration, with an initial value. Use // comments. No includes, loops, custom functions or Serial. The simulator samples inputs once per loop and adds 10 ms between loops without a delay. Real ultrasonic timing varies.</span></details>
 <details><summary id="fullTitle">Full Arduino sketch</summary><pre id="full"></pre></details>
-</article></div><footer>Dubai 2050 · Practice lab · Simplified Arduino C++ and MicroPython, illustrative wiring, sampled checks and virtual components. Save your .ino before leaving a shared computer. Drafts and progress stay in this browser when storage is available. </footer></main><script>
+</article></div><footer>Dubai 2050 · Practice lab · Simplified Arduino C++ and MicroPython, illustrative wiring, sampled checks and virtual components. Save your .ino before leaving a shared computer. Drafts and progress stay in this browser when storage is available. </footer></main><style>
+#pulseQuiz{box-sizing:border-box;max-width:min(94vw,480px);background:#081928;color:#e6f6ff;border:1px solid #37d6c6;border-radius:20px;padding:26px;box-shadow:0 20px 80px #0009;font:16px/1.5 system-ui}
+#pulseQuiz::backdrop{background:#020b17da}
+#pulseQuiz h2{margin:8px 0;color:#fff;font-size:24px}
+#pulseQuiz small{color:#5aeddb;font-weight:bold;letter-spacing:1px}
+#pulseQuiz label{display:block;margin:12px 0;color:#effaff}
+#pulseQuiz select{width:100%;background:#102c42;color:white;padding:10px;border-radius:8px;border:1px solid #52718b}
+#pulseQuiz button{margin:8px 5px 0 0}
+#pulseQuiz p{color:#cde1ef}
+#pulseQuiz #pulseHelp{color:#ffcf81}
+</style>
+<dialog id="pulseQuiz" aria-labelledby="pulseTitle">
+<small id="pulseBlock"></small><h2 id="pulseTitle">Predict the LED</h2>
+<p id="pulseRule"></p><div id="pulseFields"></div>
+<p role="status" id="pulseHelp"></p>
+<button class="primary" id="pulseConfirm" type="button">Check &amp; continue</button>
+<button id="pulseCancel" type="button">Back to code</button>
+</dialog>
+<script>
 const lessons=[
 ["Traffic lights","RYG","","Keep only one LED on. Repeat red for 5 s, green for 5 s and yellow for 2 s.","digitalWrite(8, HIGH);\ndelay(5000);\ndigitalWrite(8, LOW);\n// Add green and yellow here.","Use delay(2000); for two seconds. Turn each LED off before the next one."],
 ["Street lighting","W","light","Dim D5 as daylight increases. Aim for 255 at 50, half brightness at 500 and 0 at 950. Clamp the output.","int brightness = 0;\n// Calculate brightness from light\nanalogWrite(5, brightness);","map(light, 50, 950, 255, 0) reverses the scale. Use constrain(value, 0, 255)."],
@@ -479,7 +497,7 @@ const lockKey=()=> 'lab-guard:'+token
 function alertLock(report,checkpoint=false){
 if(checkpoint){$('lockScreen').querySelector('h2').textContent='Teacher checkpoint';$('lockScreen').querySelector('p').textContent='Your solution is saved and awaiting approval. Show your teacher a test and explain your code.'}
 if(locked)return
-locked=true;activeStudent=false;running=false;signal(0);m=null
+if($('pulseQuiz').open)$('pulseQuiz').close();locked=true;activeStudent=false;running=false;signal(0);m=null
 try{sessionStorage.setItem('lab-alert','Session paused. Ask your teacher to review the alert. Your previous progress is saved.')}catch{}
 for(let el of document.querySelectorAll('main,header'))el.inert=true
 $('welcome').hidden=true;$('lockScreen').hidden=false
@@ -585,7 +603,7 @@ detail.textContent=a.reason+' · '+new Date(a.at).toLocaleString()+'. Review wit
 release.textContent=a.pending?'Approve & unlock':'Allow sign-in'
 release.onclick=async()=>{try{
 if(online)await api('release',a.id)
-else {if(a.pending===u.done+1){u.done++;localStorage.setItem(local+u.name.toLowerCase(),JSON.stringify(u))}localStorage.removeItem('lab-guard:'+u.token);localStorage.removeItem('signals:'+u.token)}
+else {if(a.pending===u.done+1){u.done++;localStorage.setItem(local+u.name.toLowerCase(),JSON.stringify(u))}localStorage.removeItem('lab-guard:'+u.token);localStorage.removeItem('signals:'+u.token);localStorage.removeItem('lab-speed:'+u.token)}
 await dashboard()}catch(e){detail.textContent=e.message}}
 row.append(title,detail,release);box.append(row)}
 box.hidden=!box.children.length}
@@ -829,7 +847,7 @@ $('expected').replaceChildren(...lines.map(t=>{let li=document.createElement('li
 }
 const syntaxBase=$('syntax').textContent;function openLab(num){queueRig();
 if((!reviewing&&num>done)||num>=300)return
-index=num;openedAt=Date.now();typed=false;ran=false;autoSeen=false;showChallenge(num);view('lab');let item=catalog[num],i=id=item.h
+index=num;openedAt=performance.now();firstPassMs=null;typed=false;ran=false;autoSeen=false;showChallenge(num);view('lab');let item=catalog[num],i=id=item.h
 input={};let [,parts,fields]=lessons[i],name=item.n,goal=item.g,start=item.start,hint=item.hint||lessons[i][5];examples(item,num);teach(num);let modelKind=board(num);$('modelName').textContent=specs[modelKind].name;$('boardInfo').textContent=specs[modelKind].name+' · '+(modelKind==='pico'?'Pin objects are ready. Use the names shown below. Light is scaled to 0–1023.':modelKind==='esp'?'GPIO25 is wired to red. Use red.on() or red.off().':modelKind==='nano'?'Use digital pin numbers as on the Uno.':'Use the digital pin number. D8 → 8.');$('syntax').textContent=infoPin(modelKind,syntaxBase)
 $('rig').innerHTML=circuit(id)
 $('num').textContent='Exercise '+(index+1)+' / '+(reviewing?300:done<50?50:300)+(index>=50?' · Advanced':'')
@@ -854,16 +872,70 @@ $('step').onclick=()=>{running=false;advance(100)}
 setInterval(()=>{if(running)advance(20*Number($('speed').value));$('pause').textContent=running?'Pause':'Resume'},20)
 $('src').oninput=()=>{lastEditorText=$('src').value;data[index]={code:$('src').value,lang:language(index)};save();stop()}
 $('src').onkeydown=e=>{if(e.key==='Tab'){e.preventDefault();$('src').setRangeText(isPy(index)?'    ':'  ',$('src').selectionStart,$('src').selectionEnd,'end');$('src').oninput()}}
+let firstPassMs=null
+function nextSpeedCount(previous,idx,elapsed){
+ return elapsed>=0&&elapsed<30000 ? (previous?.done===idx?previous.count:0)+1 : 0
+}
+function pulseCheck(idx){
+ const box=$('pulseQuiz'),pick=n=>crypto.getRandomValues(new Uint32Array(1))[0]%n
+ const period=600+pick(6)*100,on=100+pick(period/100-2)*100
+ const points=[0,1,2].map(i=>i*period+pick(period/100)*100+50)
+ if(points.every(t=>t%period<on)||points.every(t=>t%period>=on))
+   points[2]=2*period+(points[0]<on?on+50:50)
+ $('pulseBlock').textContent='CIRCUIT CHECK  •  '+(idx-3)+'–'+(idx+1)
+ $('pulseRule').textContent='The LED starts ON. Each cycle lasts '+period+' ms. It is ON for the first '+on+' ms, then OFF for '+(period-on)+' ms. The cycle repeats. What is its state at each time?'
+ $('pulseFields').replaceChildren();$('pulseHelp').textContent=''
+ const fields=points.map(t=>{
+  let label=document.createElement('label'),el=document.createElement('select')
+  label.textContent='At '+t+' ms'
+  for(let opt of ['Choose…','ON','OFF'])el.add(new Option(opt,opt==='Choose…'?'':opt))
+  label.append(el);$('pulseFields').append(label);return el
+ })
+ return new Promise(resolve=>{
+  box.onclose=()=>resolve(false)
+  $('pulseCancel').onclick=()=>box.close()
+  $('pulseConfirm').onclick=e=>{
+   if(locked||index!==idx||!e.isTrusted){box.close();return}
+   const wrong=fields.findIndex((el,i)=>el.value!==(points[i]%period<on?'ON':'OFF'))
+   if(wrong>=0){
+    $('pulseHelp').textContent=fields[wrong].value?'Try again. Subtract whole cycles of '+period+' ms from '+points[wrong]+' ms. Is the remainder less than '+on+' ms?':'Choose ON or OFF at all three times.'
+    fields[wrong].focus();return
+   }
+   box.onclose=null;box.close();resolve(true)
+  }
+  box.showModal()
+ })
+}
 $('test').onclick=async event=>{if(!checkControl(event))return;signal(0);if(!reviewing&&index>=106&&!validNote(noteNow())){running=false;message('Complete both AI design notes before submitting.',true);return}
 running=false;$('result').replaceChildren()
+const submittedMs=performance.now()-openedAt
 let justAdvanced=false,idx=index,code=$('src').value,r=[],err=''
 try{r=grade(idx,code)}catch(e){err=e.message}
 let ok=r.filter(x=>!x[1]).length,passed=!err&&ok===r.length
 for(let [name,why] of r.sort((a,b)=>Number(!!b[1])-Number(!!a[1])).slice(0,15)){let d=document.createElement('div');d.className=why?'bad':'good';d.textContent=(why?'× ':'✓ ')+name+(why?' · '+why:'');$('result').append(d)}
 message(err||ok+' / '+r.length+' checks passed'+(passed?' · Great work!':' · Actual → expected'),!passed)
 if(reviewing)return
-tries++;$('test').disabled=true
+$('test').disabled=true
 try{
+const speedKey='lab-speed:'+token
+let streak=null
+if(passed&&idx===done){
+ firstPassMs??=submittedMs
+ const previous=JSON.parse(localStorage.getItem(speedKey)||'null')
+ streak=nextSpeedCount(previous,idx,firstPassMs)
+ if(streak>=3){
+  localStorage.removeItem(speedKey)
+  alertLock('Three consecutive rapid completions. Review with the student.')
+  return
+ }
+}
+if(passed&&idx===done&&(idx+1)%5===0){
+ message('Complete the circuit check to save this block.')
+ if(!await pulseCheck(idx)||locked||idx!==index||code!==$('src').value){
+  message('Check pending. Test your code again to continue.',true);return
+ }
+}
+tries++
 if(online){await flagPromise;if(!await opening||locked||idx!==index)return;let verdict=await api('check',code);done=verdict.done}
 else {
 if(passed&&idx===done){
@@ -872,6 +944,9 @@ done++;justAdvanced=true}
 ran=true;records[idx]=recordCheck(records[idx],idx,code);if(idx>=106)records[idx].note=noteNow()}
 
 if(locked)return
+if(streak!==null&&done===idx+1){
+ localStorage.setItem(speedKey,JSON.stringify({done,count:streak}))
+}
 if(idx===index&&code===$('src').value)data[idx]={code,lang:language(idx),ok:passed}
 save()
 if(passed&&idx===index&&code===$('src').value){$('next').animate([{transform:'scale(1.15)'},{transform:'scale(1)'}],500);message('✓ Passed! '+ok+' checks. '+(done===50?'Advanced exercises unlocked!':'Continue with Next exercise.'))}
